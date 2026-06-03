@@ -4,7 +4,17 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
 <title>Minhas Finanças</title>
+<meta name="description" content="Controle financeiro simples e no controle." />
 <meta name="theme-color" content="#16513F" />
+
+<!-- App no celular: "Adicionar à tela de início" vira quase um aplicativo -->
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icon.svg" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Minhas Finanças" />
 
 <!-- ================================================================= -->
 <!--  CONFIGURAÇÃO: cole aqui os 2 valores do seu projeto Supabase.     -->
@@ -13,6 +23,9 @@
 <script>
   window.SUPABASE_URL = "COLE_AQUI_A_URL_DO_PROJETO";
   window.SUPABASE_ANON_KEY = "COLE_AQUI_A_CHAVE_ANON_PUBLIC";
+  // E-mail interno usado só por baixo dos panos pra logar por PIN.
+  // A Angélica nunca vê isto: ela só digita o PIN de 4 números.
+  window.ACCESS_EMAIL = "angelica@meufinanceiro.app";
 </script>
 
 <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
@@ -58,6 +71,7 @@ const { useState, useMemo, useEffect } = React;
 /* ---------- config / cliente ---------- */
 const CONFIGURED = window.SUPABASE_URL && !window.SUPABASE_URL.startsWith("COLE_AQUI");
 const sb = CONFIGURED ? window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY) : null;
+const ACCESS_EMAIL = window.ACCESS_EMAIL || "angelica@meufinanceiro.app";
 
 /* ---------- constantes ---------- */
 const C = {
@@ -100,6 +114,7 @@ const IcoX = p => <Svg {...p}><path d="M6 6l12 12M18 6L6 18"/></Svg>;
 const IcoPencil = p => <Svg {...p}><path d="M16 3l5 5L8 21H3v-5L16 3z"/></Svg>;
 const IcoUp = p => <Svg {...p}><path d="M7 17L17 7M7 7h10v10"/></Svg>;
 const IcoDown = p => <Svg {...p}><path d="M7 7l10 10M17 7v10H7"/></Svg>;
+const IcoBack = p => <Svg {...p}><path d="M21 5H8l-6 7 6 7h13a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M16 9l-5 6M11 9l5 6"/></Svg>;
 
 /* ---------- componentes base ---------- */
 const Card = ({children,style}) => <div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:22,boxShadow:'0 8px 30px -18px rgba(30,42,36,.25)',...style}}>{children}</div>;
@@ -212,25 +227,40 @@ function AddModal({type,onClose,onSave,accounts}){
   </div>;
 }
 
-/* ---------- tela de login ---------- */
+/* ---------- tela de login por PIN ---------- */
 function Login(){
-  const [email,setEmail]=useState(''); const [pass,setPass]=useState('');
-  const [err,setErr]=useState(''); const [busy,setBusy]=useState(false);
-  const entrar=async()=>{
-    setErr(''); setBusy(true);
-    const {error}=await sb.auth.signInWithPassword({email:email.trim(),password:pass});
+  const [pin,setPin]=useState('');
+  const [err,setErr]=useState('');
+  const [busy,setBusy]=useState(false);
+  const entrar=async(code)=>{
+    setBusy(true); setErr('');
+    const {error}=await sb.auth.signInWithPassword({email:ACCESS_EMAIL,password:code});
     setBusy(false);
-    if(error) setErr('E-mail ou senha incorretos.');
+    if(error){ setErr('PIN incorreto. Tente de novo.'); setPin(''); }
   };
+  useEffect(()=>{ if(pin.length===4 && !busy) entrar(pin); },[pin]);
+  const press=d=>{ if(busy) return; setErr(''); setPin(p=>p.length<4?p+d:p); };
+  const back=()=>{ if(busy) return; setErr(''); setPin(p=>p.slice(0,-1)); };
+  const keys=['1','2','3','4','5','6','7','8','9','','0','back'];
   return <div style={{minHeight:'100vh',display:'grid',placeItems:'center',padding:20}}>
-    <Card style={{padding:30,width:'100%',maxWidth:380}} className="ftfade">
+    <Card style={{padding:30,width:'100%',maxWidth:340}} className="ftfade">
       <div style={{display:'flex',justifyContent:'center',marginBottom:18}}><Brand/></div>
-      <div style={{display:'flex',flexDirection:'column',gap:14}}>
-        <div><label style={labelStyle}>E-mail</label><input style={inputStyle} type="email" value={email} onChange={e=>setEmail(e.target.value)} onKeyDown={e=>e.key==='Enter'&&entrar()}/></div>
-        <div><label style={labelStyle}>Senha</label><input style={inputStyle} type="password" value={pass} onChange={e=>setPass(e.target.value)} onKeyDown={e=>e.key==='Enter'&&entrar()}/></div>
-        {err&&<div style={{color:C.red,fontSize:13.5,fontWeight:600}}>{err}</div>}
-        <button onClick={entrar} disabled={busy} style={{padding:'15px 0',borderRadius:14,border:'none',background:C.green,color:'#fff',fontWeight:700,fontSize:16,cursor:'pointer',opacity:busy?.7:1}}>{busy?'Entrando...':'Entrar'}</button>
+      <div style={{textAlign:'center',marginBottom:18}}>
+        <div style={{fontFamily:"'Fraunces',serif",fontSize:22,fontWeight:600}}>Olá, Angélica</div>
+        <div style={{fontSize:14,color:C.inkSoft,marginTop:2}}>Digite seu PIN pra entrar</div>
       </div>
+      <div style={{display:'flex',justifyContent:'center',gap:14,margin:'6px 0 16px'}}>
+        {[0,1,2,3].map(i=><span key={i} style={{width:16,height:16,borderRadius:99,border:`2px solid ${C.green}`,background:pin.length>i?C.green:'transparent',transition:'background .15s'}}/>)}
+      </div>
+      {err&&<div style={{color:C.red,fontSize:13.5,fontWeight:600,textAlign:'center',marginBottom:12}}>{err}</div>}
+      <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:12,opacity:busy?.5:1}}>
+        {keys.map((k,idx)=>{
+          if(k==='') return <div key={idx}/>;
+          if(k==='back') return <button key={idx} onClick={back} disabled={busy} aria-label="Apagar" style={{height:60,borderRadius:16,border:'none',background:'transparent',color:C.inkSoft,cursor:'pointer',display:'grid',placeItems:'center'}}><IcoBack s={24}/></button>;
+          return <button key={idx} onClick={()=>press(k)} disabled={busy} style={{height:60,borderRadius:16,border:`1px solid ${C.border}`,background:C.warm,color:C.ink,fontSize:24,fontWeight:600,fontFamily:"'Fraunces',serif",cursor:'pointer'}}>{k}</button>;
+        })}
+      </div>
+      {busy&&<div style={{display:'flex',justifyContent:'center',marginTop:16}}><div className="spin"/></div>}
     </Card>
   </div>;
 }
